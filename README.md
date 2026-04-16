@@ -70,6 +70,13 @@ auth     = { header = "Authorization", prefix = "Bearer ", value_env = "OPENROUT
 "claude-sonnet-4.6" = "anthropic/claude-sonnet-4.6"
 ```
 
+### Auth secret
+
+Each provider's `auth` must specify exactly one of:
+
+- `value_env = "OPENAI_API_KEY"` — read the secret from that environment variable at request time (recommended)
+- `api_key = "sk-..."` — hard-coded inline in the config file (convenient for single-user setups; only use if `~/.router67/config.toml` is `0600`-restricted)
+
 ## Routing
 
 Provider order defines the fallback chain. For an incoming request with `model = "X"`, `router67` filters the provider list down to those whose `available_models` contains `"X"` and tries them in declaration order. `available_models["X"]` is the name written into the outbound request body.

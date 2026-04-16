@@ -152,8 +152,8 @@ impl Proxy {
             Some(v) => v,
             None => {
                 return Outcome::Failed(format!(
-                    "missing env var {}",
-                    provider.auth.value_env
+                    "provider `{}` has no resolvable auth (check api_key / env var {:?})",
+                    provider.name, provider.auth.value_env
                 ));
             }
         };

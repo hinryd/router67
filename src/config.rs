@@ -51,6 +51,23 @@ impl Config {
             if !seen.insert(&p.name) {
                 return Err(anyhow!("duplicate provider name: {}", p.name));
             }
+            let has_env = p.auth.value_env.as_ref().is_some_and(|s| !s.is_empty());
+            let has_key = p.auth.api_key.as_ref().is_some_and(|s| !s.is_empty());
+            match (has_env, has_key) {
+                (false, false) => {
+                    return Err(anyhow!(
+                        "provider `{}` auth: set either `value_env` or `api_key`",
+                        p.name
+                    ));
+                }
+                (true, true) => {
+                    return Err(anyhow!(
+                        "provider `{}` auth: `value_env` and `api_key` are mutually exclusive",
+                        p.name
+                    ));
+                }
+                _ => {}
+            }
         }
         Ok(())
     }
@@ -160,5 +177,53 @@ listen = "127.0.0.1:8443"
 "#;
         let cfg: Config = toml::from_str(text).unwrap();
         assert!(cfg.validate().is_err());
+    }
+
+    #[test]
+    fn auth_requires_env_or_api_key() {
+        let text = r#"
+intercept_hosts = []
+[daemon]
+listen = "127.0.0.1:8443"
+[[providers]]
+name = "x"
+base_url = "https://a"
+auth = { header = "Authorization" }
+"#;
+        let cfg: Config = toml::from_str(text).unwrap();
+        assert!(cfg.validate().is_err());
+    }
+
+    #[test]
+    fn auth_rejects_both_env_and_api_key() {
+        let text = r#"
+intercept_hosts = []
+[daemon]
+listen = "127.0.0.1:8443"
+[[providers]]
+name = "x"
+base_url = "https://a"
+auth = { header = "Authorization", value_env = "X", api_key = "sk-..." }
+"#;
+        let cfg: Config = toml::from_str(text).unwrap();
+        assert!(cfg.validate().is_err());
+    }
+
+    #[test]
+    fn auth_accepts_inline_api_key() {
+        let text = r#"
+intercept_hosts = []
+[daemon]
+listen = "127.0.0.1:8443"
+[[providers]]
+name = "x"
+base_url = "https://a"
+auth = { header = "Authorization", prefix = "Bearer ", api_key = "sk-inline" }
+"#;
+        let cfg = parse(text);
+        assert_eq!(
+            cfg.providers[0].auth_value().as_deref(),
+            Some("Bearer sk-inline")
+        );
     }
 }
