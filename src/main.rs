@@ -44,6 +44,8 @@ fn cmd_daemon(config_path: Option<PathBuf>) -> Result<()> {
     };
     let cfg = config::Config::load(&path)?;
     init_tracing(&cfg.daemon.log_level);
+    let resolved = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+    tracing::info!(config = %resolved.display(), "loaded config");
     daemon::run(cfg)
 }
 
