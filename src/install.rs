@@ -17,16 +17,9 @@ pub fn install(config_override: Option<std::path::PathBuf>) -> Result<()> {
 
     trust_ca(&ca)?;
 
-    let ip = cfg.daemon.listen.ip();
-    hosts::write_block(&hosts::hosts_path(), ip, &cfg.intercept_hosts)?;
-    info!(
-        count = cfg.intercept_hosts.len(),
-        %ip,
-        "wrote /etc/hosts block"
-    );
+    ensure_loopback_alias(cfg.daemon.listen.ip());
 
-    ensure_loopback_alias(ip);
-
+    info!("install complete; run `router67 daemon` to start intercepting");
     Ok(())
 }
 

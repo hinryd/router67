@@ -136,11 +136,11 @@ mod tests {
     fn routing_skips_providers_without_model() {
         let cfg = parse(EXAMPLE);
         let chain: Vec<_> = cfg
-            .providers_for_model("gpt-5")
+            .providers_for_model("claude-opus-4.1")
             .into_iter()
             .map(|(p, _)| p.name.clone())
             .collect();
-        assert_eq!(chain, vec!["openai".to_string(), "openrouter".to_string()]);
+        assert_eq!(chain, vec!["anthropic".to_string(), "openrouter".to_string()]);
     }
 
     #[test]

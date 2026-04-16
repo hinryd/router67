@@ -669,6 +669,7 @@ dependencies = [
  "clap",
  "dirs",
  "httparse",
+ "libc",
  "rcgen",
  "rustls",
  "rustls-pemfile",

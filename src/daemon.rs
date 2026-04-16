@@ -1,5 +1,7 @@
+use std::io;
 use std::net::TcpListener;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
@@ -7,12 +9,15 @@ use tracing::{error, info, warn};
 
 use crate::ca::{Ca, CertResolver};
 use crate::config::{Config, ca_dir};
+use crate::hosts;
 use crate::http_io::{self, write_error_response};
 use crate::pool::Pool;
 use crate::proxy::Proxy;
+use crate::shutdown;
 
 pub fn run(config: Config) -> Result<()> {
     install_crypto_provider();
+    shutdown::install_handlers();
 
     let ca = Ca::load_or_generate(&ca_dir()?).context("loading CA")?;
     let resolver = Arc::new(CertResolver::new(&ca).context("building cert resolver")?);
@@ -37,28 +42,63 @@ pub fn run(config: Config) -> Result<()> {
             anyhow::anyhow!("binding {}: {e}", config.daemon.listen)
         }
     })?;
+    listener
+        .set_nonblocking(true)
+        .context("setting listener non-blocking")?;
     info!(addr = %config.daemon.listen, "router67 listening");
+
+    let hosts_path = hosts::hosts_path();
+    let listen_ip = config.daemon.listen.ip();
+    hosts::write_block(&hosts_path, listen_ip, &config.intercept_hosts)
+        .context("writing /etc/hosts block")?;
+    info!(
+        count = config.intercept_hosts.len(),
+        "wrote /etc/hosts block (will be removed on shutdown)"
+    );
 
     let pool = Pool::new(config.daemon.max_connections);
     let proxy = Arc::new(Proxy::new(Arc::new(config)));
 
-    for incoming in listener.incoming() {
-        let stream = match incoming {
-            Ok(s) => s,
-            Err(e) => {
-                warn!(error = %e, "accept failed");
-                continue;
-            }
-        };
-        let tls_config = tls_config.clone();
-        let proxy = proxy.clone();
-        pool.spawn(move || {
-            if let Err(e) = handle_connection(stream, tls_config, proxy) {
-                warn!(error = %e, "connection ended with error");
-            }
-        });
+    let result = accept_loop(&listener, &tls_config, &pool, &proxy);
+
+    match hosts::remove_block(&hosts_path) {
+        Ok(()) => info!("restored /etc/hosts"),
+        Err(e) => warn!(error = %e, "failed to restore /etc/hosts"),
     }
 
+    result
+}
+
+fn accept_loop(
+    listener: &TcpListener,
+    tls_config: &Arc<ServerConfig>,
+    pool: &Pool,
+    proxy: &Arc<Proxy>,
+) -> Result<()> {
+    while !shutdown::is_requested() {
+        match listener.accept() {
+            Ok((stream, _)) => {
+                if let Err(e) = stream.set_nonblocking(false) {
+                    warn!(error = %e, "failed to set stream blocking");
+                    continue;
+                }
+                let tls_config = tls_config.clone();
+                let proxy = proxy.clone();
+                pool.spawn(move || {
+                    if let Err(e) = handle_connection(stream, tls_config, proxy) {
+                        warn!(error = %e, "connection ended with error");
+                    }
+                });
+            }
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(e) => {
+                warn!(error = %e, "accept failed");
+            }
+        }
+    }
+    info!("shutdown signal received, draining");
     Ok(())
 }
 

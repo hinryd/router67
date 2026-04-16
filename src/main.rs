@@ -10,6 +10,7 @@ mod pool;
 mod providers;
 mod proxy;
 mod router;
+mod shutdown;
 
 use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;

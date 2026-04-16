@@ -86,9 +86,8 @@ If every provider in the chain fails, `router67` returns `502` with a JSON body 
 
 ## How the interception works
 
-- `router67 install` writes a managed block to `/etc/hosts` mapping each `intercept_hosts` entry to the daemon's loopback IP (default `127.0.67.1`).
-- A local root CA is generated under `~/.router67/ca/` and added to the System keychain as a trusted root via `security add-trusted-cert`.
-- The daemon binds `:443` on the loopback IP and terminates TLS using on-the-fly leaf certs signed by the CA, resolved from the client's SNI.
+- `router67 install` generates a local root CA under `~/.router67/ca/`, adds it to the System keychain via `security add-trusted-cert`, and aliases `127.0.67.1` onto `lo0`. All persistent, one-time setup.
+- `router67 daemon` writes the `/etc/hosts` block mapping each `intercept_hosts` entry to the loopback IP, then binds `:443` on that IP and terminates TLS using on-the-fly leaf certs signed by the CA (resolved from the client's SNI). When the daemon stops (Ctrl-C / SIGTERM), the hosts block is removed — so your network is only rewritten while the daemon is running.
 - The daemon's own upstream calls use a hand-rolled UDP DNS stub pointed at `1.1.1.1` / `8.8.8.8`, bypassing `/etc/hosts` so dialing `api.anthropic.com` resolves to the real origin instead of looping back.
 
 ## Layout
