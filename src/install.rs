@@ -1,0 +1,109 @@
+use std::process::Command;
+
+use anyhow::{Context, Result, anyhow, bail};
+use tracing::{info, warn};
+
+use crate::ca::Ca;
+use crate::config::{Config, ca_dir, config_dir, config_path};
+use crate::hosts;
+
+pub fn install(config_override: Option<std::path::PathBuf>) -> Result<()> {
+    let cfg = load_or_bootstrap_config(config_override)?;
+
+    std::fs::create_dir_all(config_dir()?)?;
+    let ca = Ca::load_or_generate(&ca_dir()?)?;
+    info!(cert = %ca.cert_path.display(), "CA ready");
+
+    trust_ca(&ca)?;
+
+    let ip = cfg.daemon.listen.ip();
+    hosts::write_block(&hosts::hosts_path(), ip, &cfg.intercept_hosts)?;
+    info!(
+        count = cfg.intercept_hosts.len(),
+        %ip,
+        "wrote /etc/hosts block"
+    );
+
+    Ok(())
+}
+
+pub fn uninstall() -> Result<()> {
+    hosts::remove_block(&hosts::hosts_path())?;
+    info!("removed /etc/hosts block");
+    if let Err(err) = untrust_ca() {
+        warn!(%err, "failed to untrust CA (may not have been trusted)");
+    }
+    Ok(())
+}
+
+fn load_or_bootstrap_config(
+    config_override: Option<std::path::PathBuf>,
+) -> Result<Config> {
+    let path = match config_override {
+        Some(p) => p,
+        None => config_path()?,
+    };
+    if !path.exists() {
+        let parent = path
+            .parent()
+            .ok_or_else(|| anyhow!("config path has no parent"))?;
+        std::fs::create_dir_all(parent)?;
+        let example = include_str!("../config.example.toml");
+        std::fs::write(&path, example)?;
+        info!(path = %path.display(), "wrote starter config");
+    }
+    Config::load(&path)
+}
+
+#[cfg(target_os = "macos")]
+fn trust_ca(ca: &Ca) -> Result<()> {
+    let status = Command::new("security")
+        .args([
+            "add-trusted-cert",
+            "-d",
+            "-r",
+            "trustRoot",
+            "-k",
+            "/Library/Keychains/System.keychain",
+        ])
+        .arg(&ca.cert_path)
+        .status()
+        .context("spawning `security add-trusted-cert`")?;
+    if !status.success() {
+        bail!("security add-trusted-cert exited with {status}");
+    }
+    info!("added router67 CA to System.keychain as trusted root");
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn untrust_ca() -> Result<()> {
+    let cert_path = crate::config::ca_dir()?.join("root.crt");
+    if !cert_path.exists() {
+        return Ok(());
+    }
+    let status = Command::new("security")
+        .arg("remove-trusted-cert")
+        .arg("-d")
+        .arg(&cert_path)
+        .status()
+        .context("spawning `security remove-trusted-cert`")?;
+    if !status.success() {
+        bail!("security remove-trusted-cert exited with {status}");
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn trust_ca(ca: &Ca) -> Result<()> {
+    warn!(
+        cert = %ca.cert_path.display(),
+        "automatic CA trust not implemented for this OS; trust the cert manually"
+    );
+    Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn untrust_ca() -> Result<()> {
+    Ok(())
+}
