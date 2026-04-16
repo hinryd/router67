@@ -1,45 +1,37 @@
 # router67
 
-A local, VPN-like daemon that transparently intercepts LLM API calls from your apps and routes each one to the first available provider that serves the requested model, silently cascading through a fallback chain on transport errors, `429`, or `5xx`.
+**A tiny local daemon that routes LLM API calls to whichever provider can serve them.**
 
-Apps keep calling `api.anthropic.com` / `api.openai.com` / `openrouter.ai` as usual. `router67` takes over those hostnames via `/etc/hosts` + a locally-trusted MITM CA, inspects the JSON `model` field, and forwards each request to the real upstream with the right auth header injected.
+Your apps keep calling `api.anthropic.com` and friends. `router67` quietly takes those hostnames over, reads the `model` field, and forwards each request to the right upstream — silently falling back through a chain you configure whenever a provider errors or rate-limits.
 
-## Status
-
-MVP. macOS only (hosts file + `security` CLI integration). Sync (no tokio) with a bounded thread pool, HTTP/1.1 only.
-
-## Install & run
+## Quick start
 
 ```bash
+# build + install: generates a local CA, trusts it, aliases 127.0.67.1,
+# and seeds ~/.router67/config.toml
 cargo build --release
-
-# 1. generate CA, trust it, write /etc/hosts block, alias 127.0.67.1 on lo0,
-#    and seed ~/.router67/config.toml
 sudo ./target/release/router67 install
 
-# 2. edit config + export API keys
+# add your API keys (inline or via env vars) and pick your model aliases
 $EDITOR ~/.router67/config.toml
-export ANTHROPIC_API_KEY=sk-ant-...
-export OPENROUTER_API_KEY=sk-or-...
-export OPENAI_API_KEY=sk-...
 
-# 3. run the daemon (root needed for :443 bind)
+# run (needs root to bind :443)
 sudo -E ./target/release/router67 daemon
 ```
 
-Any app calling `https://api.anthropic.com/v1/messages` on the same machine will now be intercepted.
-
-To inspect:
+Check state at any time:
 
 ```bash
 ./target/release/router67 status
 ```
 
-To tear down (removes hosts block + untrusts CA):
+Tear it all down (hosts block, lo0 alias, trusted CA):
 
 ```bash
 sudo ./target/release/router67 uninstall
 ```
+
+---
 
 ## Config
 
@@ -118,7 +110,11 @@ src/
   proxy.rs     upstream attempt via ureq + fallback cascade
 ```
 
-## Not yet
+## Status
+
+MVP. macOS only (hosts file + `security` CLI integration). Sync (no tokio) with a bounded thread pool, HTTP/1.1 only.
+
+## Roadmap
 
 - Linux / Windows support
 - TUI config + OAuth login
