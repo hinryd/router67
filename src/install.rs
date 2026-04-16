@@ -7,6 +7,7 @@ use tracing::{info, warn};
 use crate::ca::Ca;
 use crate::config::{Config, ca_dir, config_dir, config_path};
 use crate::hosts;
+use crate::sudo_user;
 
 pub fn install(config_override: Option<std::path::PathBuf>) -> Result<()> {
     let cfg = load_or_bootstrap_config(config_override)?;
@@ -18,6 +19,14 @@ pub fn install(config_override: Option<std::path::PathBuf>) -> Result<()> {
     trust_ca(&ca)?;
 
     ensure_loopback_alias(cfg.daemon.listen.ip());
+
+    if let Some(user) = sudo_user::invoking_user() {
+        let dir = config_dir()?;
+        match sudo_user::chown_recursive(&dir, user.uid, user.gid) {
+            Ok(()) => info!(user = %user.name, path = %dir.display(), "chowned config dir to invoking user"),
+            Err(e) => warn!(error = %e, "failed to chown config dir to invoking user"),
+        }
+    }
 
     info!("install complete; run `router67 daemon` to start intercepting");
     Ok(())

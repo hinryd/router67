@@ -81,7 +81,10 @@ impl Config {
 }
 
 pub fn config_dir() -> Result<PathBuf> {
-    let home = dirs::home_dir().ok_or_else(|| anyhow!("cannot resolve home directory"))?;
+    let home = crate::sudo_user::invoking_user()
+        .and_then(|u| crate::sudo_user::home_dir_for(&u.name))
+        .or_else(dirs::home_dir)
+        .ok_or_else(|| anyhow!("cannot resolve home directory"))?;
     Ok(home.join(".router67"))
 }
 

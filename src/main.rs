@@ -11,6 +11,7 @@ mod providers;
 mod proxy;
 mod router;
 mod shutdown;
+mod sudo_user;
 
 use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
