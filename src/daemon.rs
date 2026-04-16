@@ -23,8 +23,20 @@ pub fn run(config: Config) -> Result<()> {
     tls_config.alpn_protocols = vec![b"http/1.1".to_vec()];
     let tls_config = Arc::new(tls_config);
 
-    let listener = TcpListener::bind(config.daemon.listen)
-        .with_context(|| format!("binding {}", config.daemon.listen))?;
+    let listener = TcpListener::bind(config.daemon.listen).map_err(|e| {
+        if e.raw_os_error() == Some(49) {
+            anyhow::anyhow!(
+                "binding {addr} failed: {e}\n\
+                 hint: on macOS the loopback interface only routes 127.0.0.1 by default.\n\
+                       run `router67 install` (which adds it), or manually:\n\
+                       sudo ifconfig lo0 alias {ip} up",
+                addr = config.daemon.listen,
+                ip = config.daemon.listen.ip(),
+            )
+        } else {
+            anyhow::anyhow!("binding {}: {e}", config.daemon.listen)
+        }
+    })?;
     info!(addr = %config.daemon.listen, "router67 listening");
 
     let pool = Pool::new(config.daemon.max_connections);

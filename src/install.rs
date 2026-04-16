@@ -1,3 +1,4 @@
+use std::net::IpAddr;
 use std::process::Command;
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -24,12 +25,24 @@ pub fn install(config_override: Option<std::path::PathBuf>) -> Result<()> {
         "wrote /etc/hosts block"
     );
 
+    ensure_loopback_alias(ip);
+
     Ok(())
 }
 
 pub fn uninstall() -> Result<()> {
+    let listen_ip = Config::load(&config_path()?).ok().map(|c| c.daemon.listen.ip());
+
     hosts::remove_block(&hosts::hosts_path())?;
     info!("removed /etc/hosts block");
+
+    match listen_ip {
+        Some(ip) => remove_loopback_alias(ip),
+        None => warn!(
+            "no config found; skipping lo0 alias removal. run manually: sudo ifconfig lo0 -alias <ip>"
+        ),
+    }
+
     if let Err(err) = untrust_ca() {
         warn!(%err, "failed to untrust CA (may not have been trusted)");
     }
@@ -107,3 +120,60 @@ fn trust_ca(ca: &Ca) -> Result<()> {
 fn untrust_ca() -> Result<()> {
     Ok(())
 }
+
+#[cfg(target_os = "macos")]
+fn ensure_loopback_alias(ip: IpAddr) {
+    if ip == IpAddr::V4(std::net::Ipv4Addr::LOCALHOST) {
+        return;
+    }
+    let ip_str = ip.to_string();
+    match Command::new("ifconfig")
+        .args(["lo0", "alias"])
+        .arg(&ip_str)
+        .arg("up")
+        .status()
+    {
+        Ok(s) if s.success() => info!(%ip, "ensured lo0 alias"),
+        Ok(s) => warn!(
+            %ip,
+            status = %s,
+            "ifconfig lo0 alias exited non-zero (likely already present)"
+        ),
+        Err(e) => warn!(
+            %ip,
+            error = %e,
+            "failed to spawn ifconfig; add the alias manually: sudo ifconfig lo0 alias {ip_str} up"
+        ),
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn ensure_loopback_alias(_ip: IpAddr) {}
+
+#[cfg(target_os = "macos")]
+fn remove_loopback_alias(ip: IpAddr) {
+    if ip == IpAddr::V4(std::net::Ipv4Addr::LOCALHOST) {
+        return;
+    }
+    let ip_str = ip.to_string();
+    match Command::new("ifconfig")
+        .args(["lo0", "-alias"])
+        .arg(&ip_str)
+        .status()
+    {
+        Ok(s) if s.success() => info!(%ip, "removed lo0 alias"),
+        Ok(s) => warn!(
+            %ip,
+            status = %s,
+            "ifconfig lo0 -alias exited non-zero (alias may have already been absent)"
+        ),
+        Err(e) => warn!(
+            %ip,
+            error = %e,
+            "failed to spawn ifconfig; remove the alias manually: sudo ifconfig lo0 -alias {ip_str}"
+        ),
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn remove_loopback_alias(_ip: IpAddr) {}
