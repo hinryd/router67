@@ -11,7 +11,9 @@ mod providers;
 mod proxy;
 mod router;
 
+use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
+use std::time::Duration;
 
 use anyhow::Result;
 use clap::Parser;
@@ -52,8 +54,13 @@ fn cmd_status(config_path: Option<PathBuf>) -> Result<()> {
         None => config::config_path()?,
     };
     let cfg = config::Config::load(&path)?;
+    let running = daemon_is_running(cfg.daemon.listen);
     println!("config:           {}", path.display());
     println!("listen:           {}", cfg.daemon.listen);
+    println!(
+        "daemon:           {}",
+        if running { "running" } else { "not running" }
+    );
     println!("max_connections:  {}", cfg.daemon.max_connections);
     println!("log_level:        {}", cfg.daemon.log_level);
     println!("intercept_hosts:  {:?}", cfg.intercept_hosts);
@@ -67,6 +74,10 @@ fn cmd_status(config_path: Option<PathBuf>) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn daemon_is_running(listen: SocketAddr) -> bool {
+    TcpStream::connect_timeout(&listen, Duration::from_millis(200)).is_ok()
 }
 
 fn init_tracing(level: &str) {

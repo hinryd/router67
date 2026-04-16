@@ -13,6 +13,9 @@ MVP. macOS only (hosts file + `security` CLI integration). Sync (no tokio) with 
 ```bash
 cargo build --release
 
+# 0. macOS only: alias the extra loopback address the daemon binds to
+sudo ifconfig lo0 alias 127.0.67.1 up
+
 # 1. generate CA, trust it, write /etc/hosts block, seed ~/.router67/config.toml
 sudo ./target/release/router67 install
 
