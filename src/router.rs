@@ -7,8 +7,8 @@ pub fn extract_model(body: &[u8]) -> Option<String> {
 }
 
 pub fn rewrite_model(body: &[u8], new_model: &str) -> Result<Vec<u8>> {
-    let mut v: Value = serde_json::from_slice(body)
-        .map_err(|e| anyhow!("parsing json body: {e}"))?;
+    let mut v: Value =
+        serde_json::from_slice(body).map_err(|e| anyhow!("parsing json body: {e}"))?;
     match v.get_mut("model") {
         Some(slot) => *slot = Value::String(new_model.to_string()),
         None => return Err(anyhow!("body has no `model` field")),

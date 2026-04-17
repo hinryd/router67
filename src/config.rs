@@ -143,7 +143,10 @@ mod tests {
             .into_iter()
             .map(|(p, _)| p.name.clone())
             .collect();
-        assert_eq!(chain, vec!["anthropic".to_string(), "openrouter".to_string()]);
+        assert_eq!(
+            chain,
+            vec!["anthropic".to_string(), "openrouter".to_string()]
+        );
     }
 
     #[test]

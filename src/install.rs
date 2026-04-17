@@ -23,7 +23,9 @@ pub fn install(config_override: Option<std::path::PathBuf>) -> Result<()> {
     if let Some(user) = sudo_user::invoking_user() {
         let dir = config_dir()?;
         match sudo_user::chown_recursive(&dir, user.uid, user.gid) {
-            Ok(()) => info!(user = %user.name, path = %dir.display(), "chowned config dir to invoking user"),
+            Ok(()) => {
+                info!(user = %user.name, path = %dir.display(), "chowned config dir to invoking user")
+            }
             Err(e) => warn!(error = %e, "failed to chown config dir to invoking user"),
         }
     }
@@ -33,7 +35,9 @@ pub fn install(config_override: Option<std::path::PathBuf>) -> Result<()> {
 }
 
 pub fn uninstall() -> Result<()> {
-    let listen_ip = Config::load(&config_path()?).ok().map(|c| c.daemon.listen.ip());
+    let listen_ip = Config::load(&config_path()?)
+        .ok()
+        .map(|c| c.daemon.listen.ip());
 
     hosts::remove_block(&hosts::hosts_path())?;
     info!("removed /etc/hosts block");
@@ -51,9 +55,7 @@ pub fn uninstall() -> Result<()> {
     Ok(())
 }
 
-fn load_or_bootstrap_config(
-    config_override: Option<std::path::PathBuf>,
-) -> Result<Config> {
+fn load_or_bootstrap_config(config_override: Option<std::path::PathBuf>) -> Result<Config> {
     let path = match config_override {
         Some(p) => p,
         None => config_path()?,

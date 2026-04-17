@@ -64,7 +64,8 @@ impl Proxy {
         let requested_model = match router::extract_model(body) {
             Some(m) => m,
             None => {
-                let err = br#"{"error":"router67: request body must be JSON with a `model` field"}"#;
+                let err =
+                    br#"{"error":"router67: request body must be JSON with a `model` field"}"#;
                 let _ = write_error_response(client, 400, "Bad Request", err);
                 return;
             }

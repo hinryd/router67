@@ -12,8 +12,8 @@ pub fn hosts_path() -> PathBuf {
 }
 
 pub fn write_block(path: &Path, ip: IpAddr, hostnames: &[String]) -> Result<()> {
-    let existing = std::fs::read_to_string(path)
-        .with_context(|| format!("reading {}", path.display()))?;
+    let existing =
+        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
     let stripped = strip_block(&existing);
     let block = render_block(ip, hostnames);
     let mut new_contents = stripped.trim_end().to_string();
@@ -26,8 +26,8 @@ pub fn write_block(path: &Path, ip: IpAddr, hostnames: &[String]) -> Result<()> 
 }
 
 pub fn remove_block(path: &Path) -> Result<()> {
-    let existing = std::fs::read_to_string(path)
-        .with_context(|| format!("reading {}", path.display()))?;
+    let existing =
+        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
     let stripped = strip_block(&existing);
     let mut new_contents = stripped.trim_end().to_string();
     new_contents.push('\n');

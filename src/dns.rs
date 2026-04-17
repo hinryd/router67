@@ -76,12 +76,7 @@ fn query_once(host: &str, port: u16, server: &str) -> io::Result<Vec<SocketAddr>
     Ok(out)
 }
 
-fn udp_query(
-    host: &str,
-    port: u16,
-    server: &str,
-    rtype: u16,
-) -> io::Result<Vec<SocketAddr>> {
+fn udp_query(host: &str, port: u16, server: &str, rtype: u16) -> io::Result<Vec<SocketAddr>> {
     let socket = UdpSocket::bind("0.0.0.0:0")?;
     socket.connect(server)?;
     socket.set_read_timeout(Some(RECV_TIMEOUT))?;
@@ -172,12 +167,7 @@ fn parse_response(
         if rtype == expect_rtype {
             match rtype {
                 RTYPE_A if rdlength == 4 => {
-                    let ip = Ipv4Addr::new(
-                        pkt[pos],
-                        pkt[pos + 1],
-                        pkt[pos + 2],
-                        pkt[pos + 3],
-                    );
+                    let ip = Ipv4Addr::new(pkt[pos], pkt[pos + 1], pkt[pos + 2], pkt[pos + 3]);
                     out.push(SocketAddr::new(IpAddr::V4(ip), port));
                 }
                 RTYPE_AAAA if rdlength == 16 => {

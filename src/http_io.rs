@@ -22,7 +22,8 @@ impl Request {
     }
 
     pub fn host(&self) -> Option<&str> {
-        self.header("host").map(|h| h.split(':').next().unwrap_or(h))
+        self.header("host")
+            .map(|h| h.split(':').next().unwrap_or(h))
     }
 }
 

@@ -116,7 +116,12 @@ fn handle_connection(
         Ok(r) => r,
         Err(e) => {
             warn!(?peer, error = %e, "failed to read request");
-            let _ = write_error_response(&mut tls, 400, "Bad Request", b"{\"error\":\"router67: malformed request\"}");
+            let _ = write_error_response(
+                &mut tls,
+                400,
+                "Bad Request",
+                b"{\"error\":\"router67: malformed request\"}",
+            );
             return Ok(());
         }
     };
